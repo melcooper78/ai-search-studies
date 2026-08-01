@@ -1,0 +1,46 @@
+name: Extract GEO Findings Daily
+
+on:
+  schedule:
+    # Runs every day at 9:00 AM EST (2:00 PM UTC)
+    - cron: '0 14 * * *'
+  # Also allow manual trigger from GitHub
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.14'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Create .env file with secrets
+        run: |
+          echo "ANTHROPIC_API_KEY=${{ secrets.ANTHROPIC_API_KEY }}" > .env
+
+      - name: Run geo_extractor
+        run: python3 geo_extractor.py
+
+      - name: Commit and push changes
+        run: |
+          git config --local user.email "action@github.com"
+          git config --local user.name "GitHub Action"
+          git add geo_findings.html geo_extractor_cache.json
+          git commit -m "Auto-update findings $(date +'%Y-%m-%d %H:%M')" || echo "No changes to commit"
+          git push
+
+      - name: Trigger GitHub Pages rebuild
+        run: |
+          echo "Findings updated at $(date)" > .github/last-update.txt
+          git add .github/last-update.txt || true
+          git commit -m "Update timestamp" --allow-empty
+          git push || true
